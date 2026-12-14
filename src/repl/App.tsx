@@ -216,12 +216,26 @@ if (hideEditor && hideTerminal && hideFiles && hidePlot) {
   hideEditor = hideTerminal = hideFiles = hidePlot = false;
 }
 
+// Create the directories that lead to a path on the VFS
+async function createParentDirs(path: string): Promise<void> {
+  for (let i = path.indexOf("/", 1); i > 0; i = path.indexOf("/", i + 1)) {
+    try {
+      await webR.FS.mkdir(path.slice(0, i));
+    } catch {
+      // The directory is already there. If not, writing the file reports why.
+    }
+  }
+}
+
 function App() {
   const rightPanelRef = React.useRef<ImperativePanelHandle | null>(null);
 
   async function applyShareData(items: ShareItem[]): Promise<void> {
     // Write files to VFS
     await webR.init();
+    for (const item of items) {
+      await createParentDirs(item.path);
+    }
     await Promise.all(
       items.map(async (item) => {
         return webR.FS.writeFile(
