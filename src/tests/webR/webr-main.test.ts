@@ -1,4 +1,4 @@
-import { WebR } from '../../webR/webr-main';
+import { WebR, ChannelType } from '../../webR/webr-main';
 import { Message } from '../../webR/chan/message';
 import {
   RCall,
@@ -1098,6 +1098,40 @@ test('Async generator streams worker messages', async () => {
 
   // Confirm expected output
   expect(stdout).toEqual(expect.arrayContaining(["[1] 2048"]));
+});
+
+describe('Write files to the virtual filesystem', () => {
+  test('Write a large Uint8Array', async () => {
+    const data = new Uint8Array(128 * 1024 * 1024 + 1);
+    data[data.length - 1] = 42;
+    await webR.FS.writeFile('/tmp/large.bin', data);
+    expect(await webR.evalRNumber("file.size('/tmp/large.bin')")).toEqual(data.length);
+    expect(await webR.evalRNumber(`
+      con <- file('/tmp/large.bin', 'rb')
+      invisible(seek(con, ${data.length - 1}))
+      byte <- readBin(con, 'raw')
+      close(con)
+      as.integer(byte)
+    `)).toEqual(42);
+    await webR.FS.unlink('/tmp/large.bin');
+  });
+
+  test.each([ChannelType.SharedArrayBuffer, ChannelType.PostMessage])(
+    'Write the bytes of any ArrayBufferView using channel type %s',
+    async (channelType) => {
+      const tempR = new WebR({ baseUrl: '../dist/', channelType });
+      await tempR.init();
+      const floats = new Float64Array([1.5, -2]);
+      const bytes = new Uint8Array(floats.buffer);
+
+      await tempR.FS.writeFile('/tmp/view.bin', floats);
+      expect(Array.from(await tempR.FS.readFile('/tmp/view.bin'))).toEqual(Array.from(bytes));
+
+      await tempR.FS.writeFile('/tmp/view.bin', bytes.subarray(6, 10));
+      expect(Array.from(await tempR.FS.readFile('/tmp/view.bin'))).toEqual([248, 63, 0, 0]);
+      tempR.close();
+    }
+  );
 });
 
 beforeEach(() => {

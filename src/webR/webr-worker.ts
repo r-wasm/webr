@@ -236,8 +236,10 @@ function dispatch(msg: Message): void {
           case 'writeFile': {
             const msg = reqMsg as FSWriteFileMessage;
             const reqData = msg.data;
-            // FIXME: Use a replacer + reviver to transfer Uint8Array
-            const data = Uint8Array.from(Object.values(reqData.data));
+            // Typed arrays survive both channels, so wrap their bytes without copying.
+            const data = ArrayBuffer.isView(reqData.data)
+              ? new Uint8Array(reqData.data.buffer, reqData.data.byteOffset, reqData.data.byteLength)
+              : Uint8Array.from(Object.values(reqData.data));
             write({
               obj: Module.FS.writeFile(reqData.path, data, { flags: reqData.flags }),
               payloadType: 'raw',
